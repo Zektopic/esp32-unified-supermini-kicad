@@ -23,8 +23,11 @@ REF = {
  "H2": dict(left="24 23 0 1 2 3 4 5 8", right="5V GND 3V3 14 13 12 11 10 9", row=15.46, outline=(18.0, 23.5), first=1.59,
             extra={25: (-0.40, 17.05), 22: (1.40, 17.05), 26: (-5.55, 17.78), 27: (-5.55, 20.32), "B+": (1.85, 0.27), "B-": (-1.85, 0.27)}),
  "C5": dict(left="5 6 7 8 9 10 12 11 15", right="5V GND 3V3 RST 4 3 2 1 0", row=15.24, outline=(17.78, 27.90), first=1.49, extra={}),
+ # Waveshare ESP32-S31-Zero: pins from the Fritzing part, sizes from the dimension picture (5.80 from the edge, 7.71 and 2.54 down)
+ "S31": dict(left="5V GND 3V3 0 1 2 3 4 5", right="58 59 51 50 49 48 47 46 6", row=15.24, outline=(18.0, 28.0), first=1.59, drill=(4.26, 23.34, .8), thick=1.6, smd_headers=True,
+             extra={"USB_DM": (-3.20, 6.12), "USB_DP": (-3.20, 8.66)}),
 }
-SWAPPED_UART = {"C6": {"16": "TX", "17": "RX"}, "C5": {"11": "TXD", "12": "RXD"}, "S3": {"43": "TX", "44": "RX"}, "H2": {"24": "TX", "23": "RX"}, "C3": {"21": "TX", "20": "RX"}}
+SWAPPED_UART = {"C6": {"16": "TX", "17": "RX"}, "C5": {"11": "TXD", "12": "RXD"}, "S3": {"43": "TX", "44": "RX"}, "H2": {"24": "TX", "23": "RX"}, "C3": {"21": "TX", "20": "RX"}, "S31": {"58": "TX", "59": "RX"}}
 TYPES = {"GND": "power_in", "3V3": "power_out", "5V": "passive", "RST": "input", "B+": "passive", "B-": "passive"}
 
 
@@ -38,6 +41,10 @@ def sexpr(t):
 
 
 def kids(n, k): return [x for x in n if isinstance(x, list) and x and x[0] == k]
+def extent(f, layer):
+    """x1, y1, x2, y2 of the straight lines on a layer."""
+    p = [[float(v) for v in kids(q, e)[0][1:3]] for q in kids(f, "fp_line") if kids(q, "layer")[0][1] == layer for e in ("start", "end")]
+    return [min(q[0] for q in p), min(q[1] for q in p), max(q[0] for q in p), max(q[1] for q in p)]
 errors, checks = [], 0
 def ok(c, *msg):
     global checks; checks += 1
@@ -55,7 +62,7 @@ for s in kids(lib, "symbol"):
             ok(all(near(float(v) / 1.27, round(float(v) / 1.27), 1e-6) for v in at[1:3]), s[1], "pin off the 1.27 grid", num)
     ok(len({(v[2], v[3]) for v in pins.values()}) == len(pins), s[1], "pins on top of each other")
     syms[s[1]] = (pins, {p[1]: p[2] for p in kids(s, "property")})
-ok(len(syms) == 8, "expected 8 symbols")
+ok(len(syms) == 10, "expected 10 symbols")
 
 fpd = ROOT + "/footprints/ESP32-SuperMini.pretty"; fps = {}
 for fn in sorted(os.listdir(fpd)):
@@ -65,9 +72,10 @@ for fn in sorted(os.listdir(fpd)):
         pads[p[1]] = (float(a[1]), float(a[2]), float(sz[1]), float(sz[2]), float(d[0][1]) if d else 0, p[2])
     models = [(m[1], [float(v) for v in kids(kids(m, "offset")[0], "xyz")[0][1:]]) for m in kids(f, "model")]
     for m, _ in models: ok(os.path.exists(m.replace("${ESP32_SUPERMINI_DIR}", ROOT)), fn, "3D model missing", m)
-    ok(models, fn, "has no 3D model"); fab = [r for r in kids(f, "fp_rect") if kids(r, "layer")[0][1] == "F.Fab"][0]
-    fps[fn[:-10]] = (pads, models, [float(v) for k in ("start", "end") for v in kids(fab, k)[0][1:3]], f)
-ok(len(fps) == 13, "expected 13 footprints")
+    ok(models, fn, "has no 3D model"); fab = [float(v) for k in ("start", "end") for v in kids([r for r in kids(f, "fp_rect") if kids(r, "layer")[0][1] == "F.Fab"][0], k)[0][1:3]]
+    if any(kids(a, "layer")[0][1] == "F.Fab" for a in kids(f, "fp_arc")): fab = extent(f, "F.Fab")      # outline with round corners
+    fps[fn[:-10]] = (pads, models, fab, f)
+ok(len(fps) == 16, "expected 16 footprints")
 
 for name, (pins, props) in syms.items():
     k = name.split("-")[1]; r = REF[k]; head = name.endswith("_Headers"); L, R = r["left"].split(), r["right"].split(); n = len(L)
@@ -81,7 +89,7 @@ for name, (pins, props) in syms.items():
     got = {gpio(pins[q][0]) for q in pins if q not in want}
     if not head: ok(got == {str(e) for e in r["extra"]}, name, "extra pads", got)
     for fname, (pads, models, fab, _) in fps.items():
-        if not fname.startswith("ESP32-%s-" % k) or fname.endswith("_Headers") != head: continue
+        if not fname.startswith("ESP32-%s-" % k) or (fname.endswith("_Headers") or (fname.endswith("_SMD") and r.get("smd_headers", False))) != head: continue
         ok(set(pads) == set(pins), name, "and", fname, "have different pad numbers", set(pads) ^ set(pins))
         # frame: x from the middle of the two rows, y from the first pin
         hx = [pads[q][0] for q in want]; cx = (min(hx) + max(hx)) / 2; y0 = min(pads[q][1] for q in want); tht = "_THT" in fname
@@ -96,6 +104,9 @@ for name, (pins, props) in syms.items():
             if q in want: continue
             g = gpio(pins[q][0]); e = r["extra"][int(g) if g.isdigit() else g]; x, y = pads[q][0] - cx, pads[q][1] - y0
             ok(near(x, e[0], .06) and near(y, e[1], .06), fname, pins[q][0], "at %.2f %.2f, measured %s" % (x, y, e))
+        if fname.endswith("_SMD") and r.get("smd_headers"):                                              # cutout for the parts below the module
+            cut = extent(fps[fname][3], "Dwgs.User")
+            for q, p in pads.items(): ok(min(abs(p[0] - cut[0]), abs(p[0] - cut[2])) - p[2] / 2 >= .5, fname, "pad", q, "too close to the cutout")
         P = list(pads.items())
         for i, (a, p) in enumerate(P):
             for b, q in P[i + 1:]:
@@ -122,6 +133,13 @@ if Part:
                     else: x = p[0]
                     ok(any(near(x, h[0], .01) and near(p[1], h[1], .01) and .4 < h[2] < .55 for h in holes), fname, "no hole in the STEP model under pad", num)
                     if int(num) <= 2 * n: ok(any(near(h[1], p[1], .01) and abs(h[0] - cx) > hx + 1 and (h[0] > cx) == (p[0] > cx) for h in holes), fname, "no castellation at pad", num)
+                if "drill" in r:
+                    x, y, q = r["drill"]; ok(any(near(h[0], cx + x, .01) and near(h[1], fab[1] + y, .01) and near(h[2], q, .01) for h in holes), fname, "mounting hole in the STEP model")
+                    low = [q.BoundBox for q in s.Solids if q.BoundBox.ZMin < -.1]; ok(near(bb.ZLength, r["thick"], .001) and len(low) > 50, fname, "board thickness or underside parts", bb.ZLength, len(low))
+                    if fname.endswith("_SMD"):
+                        c = extent(fps[fname][3], "Dwgs.User")
+                        for q in low: ok(q.XMin + off[0] > c[0] and q.XMax + off[0] < c[2] and -(q.YMax + off[1]) > c[1] and -(q.YMin + off[1]) < c[3], fname, "part below the module outside the cutout", q)
+                    else: ok(min(q.ZMin for q in low) + off[2] > 1, fname, "too little room under the module")
                 ok(near(off[2], 2.54 if "_THT" in fname else 0, 1e-6), fname, "model height")
             else:
                 pin = [q for q in s.Solids if q.BoundBox.ZLength > 10 and q.BoundBox.XLength < 1]

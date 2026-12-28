@@ -1,11 +1,11 @@
-"""Single source of truth for the five ESP32 SuperMini boards in this library.
+"""Single source of truth for the boards in this library: five ESP32 SuperMinis and the Waveshare ESP32-S31-Zero.
 
 Everything (symbols, footprints, FreeCAD/STEP models, pin tables, print sheet)
 is generated from this file, so a corrected measurement only has to be changed here.
 
 Board frame, all sizes in mm:
   * board seen from the top (component side) with the USB-C connector pointing up
-  * x: 0 = centre line, positive to the right (the 5V side)
+  * x: 0 = centre line, positive to the right (the 5V side on the SuperMinis, the TX side on the ESP32-S31-Zero)
   * y: 0 = USB edge of the board, positive towards the antenna
   * rotations are counter-clockwise, seen from the top
 
@@ -14,7 +14,17 @@ left row downwards, then right row upwards. Inner holes and underside pads follo
 
 Pin tuple: (name, GPIO number or None, electrical type, note)
 Component tuple: (kind, x, y, rotation, label, marking)
+
+Only the ESP32-S31-Zero uses these extra keys:
+  partsb       parts on the underside; x and y still seen from the top, rotation as read from the underside
+  lines/dots   silkscreen lines (x1, y1, x2, y2, width) and dots (x, y, radius); linesb/dotsb for the underside
+  rings        silkscreen circles (x, y, radius, width), printed on both sides
+  radius       corner radius of the board, holes = plain mounting holes (x, y, radius)
+  land         size of the round and the straight part of an edge pad
+  cutout       area with parts below the module (x half width, y from, y to) that a flat-soldered module needs free
 """
+
+import math
 
 PITCH = 2.54
 
@@ -293,6 +303,100 @@ BOARDS["C5"] = dict(
                  "No battery pads and no charger on this board.", "Blue LED on IO23 (not on the header), active low."],
 )
 
+# ===================================================== Waveshare ESP32-S31-Zero
+# Not a SuperMini. Positions are read from the assembly drawing in Waveshare's own schematic PDF (vector data, true
+# scale), fitted or empty is read from the maker's photos. 5V sits on the left here, unlike on the SuperMinis.
+def _frames(items):
+    """Silkscreen boxes around 0201 and 0402 parts, open in the middle of the long sides, as printed on this board."""
+    out = []
+    for it in items:
+        k = it[0][-4:]
+        if k not in ("0201", "0402"): continue
+        a, h = (.62, .35) if k == "0201" else (.86, .45)
+        c, s = math.cos(math.radians(it[3])), math.sin(math.radians(it[3]))
+        for x1, y1, x2, y2 in ((-a, -h, -.18, -h), (.18, -h, a, -h), (-a, h, -.18, h), (.18, h, a, h), (-a, -h, -a, h), (a, -h, a, h)):
+            out.append(tuple(round(v, 3) for v in (it[1] + x1 * c - y1 * s, it[2] - x1 * s - y1 * c, it[1] + x2 * c - y2 * s, it[2] - x2 * s - y2 * c)) + (.1,))
+    return out
+
+
+_s31_top = [
+    ("QFN80_8x8_P0.35", 0.585, 16.945, 90, "U2 ESP32-S31NRV32", "ESP32-S31|NRV32"),
+    ("ANT", -4.86, 26.64, 180, "J6 CA-C03 2.4 GHz chip antenna", "C3"),
+    ("BTN3", -5.95, 1.945, 90, "S1 BOOT button", ""), ("BTN3", 5.95, 1.945, 90, "S2 RESET button", ""),
+    ("LED1010", 5.92, 5.45, 0, "LED1 WS2812B-1010 RGB LED", ""),
+    ("BTB40", 0.0, 9.29, 0, "J2 GT-B0401FSV08-40B1101 40-pin connector", ""),
+    ("IPEX4", 6.49, 26.35, 0, "ANT1 IPEX-4 antenna connector", ""),
+    ("XTAL2016", -5.52, 19.66, 90, "Y1 40 MHz crystal", "40.000"),
+    ("R0201", -5.98, 5.22, 0, "R28 10K"), ("R0201", 5.92, 6.63, 0, "R9 1K"), ("C0201", 5.92, 7.33, 0, "C13 100nF"),
+    ("R0201", -5.88, 12.42, 0, "R19 0R USB host D-"), ("R0201", -5.88, 13.18, 0, "R20 0R USB host D+"), ("C0201", -5.88, 13.94, 0, "C15 100nF"), ("C0201", -5.88, 14.72, 0, "C14 100nF"),
+    ("R0201", -5.88, 15.64, 0, "R7 TP_SDA pull-up"), ("R0201", -5.88, 16.40, 0, "R29 TP_SCL pull-up"), ("R0201", -5.88, 17.17, 0, "R14 499R in the TX line"), ("C0201", -5.88, 18.14, 0, "C30 12pF"),
+    ("C0201", 6.08, 12.97, 0, "C25 100nF"), ("C0201", 6.08, 14.00, 0, "C5 1uF"), ("C0201", 6.08, 15.60, 0, "C27 100nF"), ("C0201", 6.08, 16.30, 0, "C29 100nF"), ("C0201", 6.08, 17.02, 0, "C31 1uF"),
+    ("C0201", -6.13, 21.64, 90, "C26 12pF"), ("L0201", -5.14, 21.39, 0, "L7 24nH"),
+    ("C0201", -3.29, 22.23, 45, "C12 1.2pF"), ("L0201", -2.42, 22.72, -45, "L4 2nH"), ("PAD0201", -1.54, 23.17, 45, "C9 not fitted"),
+    ("C0201", -1.32, 24.22, 45, "C11"), ("L0201", -0.41, 24.73, -45, "L3"), ("PAD0201", 0.51, 25.24, 45, "C10 not fitted"),
+    ("R0201", 0.12, 26.57, 45, "R8 0R, set to the chip antenna"), ("PAD1", 0.70, 26.77, 45, "R8 position for the IPEX-4 connector, empty"),
+]
+_s31_bot = [
+    ("SON8", 0.34, 14.87, 180, "U3 GD25Q256EYIGR flash", "GD25Q256|EYIGR"),
+    ("SOD123FL", -0.535, 0.95, 180, "D1 MBR230LSFT1G USB diode", ""),
+    ("DFN1610", 2.41, 1.24, 90, "TVS1 LTVS16H5.0ET5G", ""), ("DFN1610", 5.46, 3.26, 90, "TVS2", ""),
+    ("L2016", 0.76, 3.03, 90, "L1 1uH", ""), ("SOT563", -1.545, 3.05, 180, "U1 MP1605GTF-Z 3.3 V DC-DC", ""),
+    ("C0402", -3.28, 3.03, 90, "C1 10uF"), ("C0402", 2.31, 3.29, 90, "C2 10uF"),
+    ("R0201", -3.30, 1.00, 90, "R1 100K"), ("C0201", 3.20, 3.30, 90, "C4 100nF"), ("R0201", 3.99, 3.30, 90, "R5 5.1K"), ("C0201", -4.21, 3.29, 90, "C3 100nF"), ("R0201", -5.02, 3.29, 90, "R2 5.1K"),
+    ("R0201", -1.54, 4.28, 0, "R3 200K"), ("R0201", -2.85, 4.28, 0, "R4 44.2K"),
+    ("DFN1006", 0.82, 6.08, 0, "D2 ESD5311X", ""), ("DFN1006", -0.95, 6.08, 180, "D3 ESD5311X", ""),
+    ("CMC1210", -0.03, 7.75, 90, "L2 MCF1210BF2-900T01", ""), ("SOT523", 2.74, 7.45, 0, "Q1 LED level shifter", ""),
+    ("C0201", 5.46, 5.10, 90, "C32 1uF"), ("R0201", 5.46, 6.43, 90, "R27 10K"),
+    ("R0201", 3.24, 10.26, 90, "R10 0R"), ("R0201", 2.24, 10.26, 90, "R11 0R"), ("R0201", 1.23, 10.26, 90, "R15 10K"), ("PAD0201", 0.22, 10.26, 90, "R6 not fitted"),
+    ("PAD0201", -0.79, 10.26, 90, "R30 not fitted"), ("C0201", -1.80, 10.26, 90, "C22 100nF"),
+    ("PAD0201", 2.48, 18.57, 0, "C6 not fitted"), ("C0201", 1.09, 18.57, 0, "C28 100nF"), ("R0201", -0.29, 18.57, 0, "R21 10K"), ("PAD0201", -1.67, 18.57, 0, "R18 not fitted"),
+    ("R0201", -0.29, 19.33, 0, "R16 10K"), ("C0201", -1.67, 19.33, 0, "C17 1uF"), ("C0402", -2.83, 19.07, 90, "C16 10uF"),
+    ("C0201", 2.48, 19.82, 0, "C23 100nF"), ("C0201", 2.48, 20.61, 0, "C24 470nF"), ("C0402", 1.12, 20.09, 90, "C18 10uF"),
+    ("C0201", 0.09, 20.34, 90, "C20 100nF"), ("C0201", -0.61, 20.34, 90, "C19 1uF"), ("L0201", -1.30, 20.34, 90, "L6 2nH"), ("C0201", -2.02, 20.34, 90, "C21 100nF"),
+]
+BOARDS["S31"] = dict(
+    chip="ESP32-S31", soc="ESP32-S31NRV16 or NRV32", maker="Waveshare ESP32-S31-Zero", name="ESP32-S31-Zero", title="ESP32-S31-Zero", short="Zero", words="Zero Waveshare",
+    W=18.0, L=28.0, nominal="18.00 x 28.00", row=15.24, y1=1.59, hole=0.9, edge_off=1.27, radius=1.0, T=1.6, mask="blue",
+    usb_slot=1.37, usb_slots=(1.4, 1.9), usb_flush=True, land=(1.80, 1.4), pad_d=1.2, holes=[(4.26, 23.34, 0.8)], cutout=(6.3, -0.4, 21.3), header="ESP32-S31-Zero_PinHeader_1x09", ref_y=17.5,
+    left=[("5V", None, PA, "After the USB diode, regulator input"), GND, V33, io(0, "Low-power IO; 32 kHz crystal N"), io(1, "Low-power IO; 32 kHz crystal P"), io(2, "Low-power IO"), io(3, "Low-power IO"),
+          io(4, "Low-power IO; DAC_CH0"), io(5, "Low-power IO; DAC_CH1")],
+    right=[io(58, "UART0 TX; labelled TX; 499 ohm in series"), io(59, "UART0 RX; labelled RX"), io(51, "ADC2_CH0_P"), io(50, "ADC2_CH0_N"), io(49, "ADC1_CH3_P"),
+           io(48, "ADC1_CH3_N"), io(47, "ADC1_CH2_P"), io(46, "ADC1_CH2_N"), io(6, "Low-power IO; TOUCH_CH0")],
+    inner=[(("USB_DM", None, IO, "USB 2.0 host D-, pad DM"), -3.20, 7.71, "pad"), (("USB_DP", None, IO, "USB 2.0 host D+, pad DP"), -3.20, 10.25, "pad")],
+    maker_pins="Waveshare's own circuit diagram and Altium footprint count the other way round: their pin 1 is `TX` and their pin 18 is `5V`.",
+    ant=dict(size=(7.0, 2.0, 0.8), color="red", text="C3"),
+    parts=[(q + ("",))[:6] for q in _s31_top], partsb=[(q + ("",))[:6] for q in _s31_bot],
+    silk=[(s, -7.90, 2.88 + PITCH * i, 0, .70) for i, s in enumerate(["5V", "G", "3V3", "0", "1", "2", "3", "4", "5"])]
+         + [(s, 7.93, 2.88 + PITCH * i, 0, .70) for i, s in enumerate(["TX", "RX", "51", "50", "49", "48", "47", "46", "6"])]
+         + [("B", -5.99, 4.22, 0, .74), ("R", 5.93, 4.22, 0, .74), ("1", -4.12, 11.56, 0, .74), ("39", 4.27, 11.56, 0, .74)],
+    silkb=[("DM", -4.95, 7.71, 0, .76), ("DP", -4.93, 10.25, 0, .76), ("Waveshare", -5.36, 14.88, 90, .80), ("ESP32-S31-Zero", 0.0, 26.75, 0, 1.06)],
+    lines=_frames(_s31_top) + [(-3.42, y, -3.0, y, .15) for y in (12.95, 20.94)] + [(4.17, y, 4.59, y, .15) for y in (12.95, 20.94)]
+          + [(x, a, x, b, .15) for x in (-3.42, 4.59) for a, b in ((12.95, 13.35), (20.51, 20.94))]
+          + [(-5.30, 8.99, -5.30, 9.59, .25), (-1.18, 25.81, -1.18, 27.52, .25)]
+          + [(x, a, x, b, .25) for x in (5.22, 7.76) for a, b in ((25.15, 25.76), (26.93, 27.54))]
+          + [(a, y, b, y, .25) for y in (25.15, 27.54) for a, b in ((5.22, 5.48), (7.51, 7.76))],
+    dots=[(-4.68, 11.25, .21), (-3.41, 21.38, .22)],
+    linesb=_frames(_s31_bot) + _frames([("D0402", 0.82, 6.08, 0), ("D0402", -0.95, 6.08, 0)])
+          + [(-3.70, y, 4.49, y, .2) for y in (11.89, 17.91)] + [(x, a, x, b, .2) for x in (-3.70, 4.49) for a, b in ((11.89, 12.48), (17.32, 17.91))]
+          + [(1.52, 4.06, -0.06, 4.06, .15), (0.63, 7.25, 0.63, 8.27, .25), (-0.66, 7.25, -0.66, 8.27, .25)],
+    dotsb=[(-4.30, 17.67, .31)], rings=[(4.26, 23.34, 1.755, .15)],
+    boxb=[],
+    notes_power=["5V sits after the USB diode (D1), so an outside supply there cannot push back into the USB port. The regulator takes 5.5 V at most.",
+                 "3V3 comes from an MP1605 step-down converter on the module. Do not feed it from a second regulator.",
+                 "The two `USB_DM` and `USB_DP` pads are the USB 2.0 high-speed host lines. The USB-C socket uses the other USB port of the chip (IO33 and IO34).",
+                 "RGB LED on IO60, BOOT button on IO61. Neither is on the header. IO36, IO37, IO60 and IO61 are the strapping pins, and only IO36 and IO37 reach the 40-pin connector.",
+                 "The chip antenna is in use as shipped. The IPEX-4 connector only works after moving the 0 ohm link R8."],
+)
+
+# The 40-pin connector J2: odd pins on the chip side, even pins on the USB side, pin 1 at the marked left end.
+J2 = ("3V3 5V GND 5V IO40 GND GND IO8 IO37 IO9 IO39 IO10 IO42 IO11 IO43 IO12 IO44 IO13 IO45 IO14 IO52 IO15 IO53 IO16 IO7 IO17 IO38 IO18 IO20 IO19 "
+      "IO21 IO33 IO22 IO34 IO23 IO35 IO24 IO36 IO25 IO54").split()
+J2_USE = dict(IO40="LCD_PCLK", IO8="LCD_B3", IO37="LCD_RESET; strapping", IO9="LCD_B4", IO39="LCD_VDD_EN", IO10="LCD_B5", IO42="LCD_PWM", IO11="LCD_B6", IO43="LCD_H_EN", IO12="LCD_B7",
+              IO44="LCD_H_SYNC", IO13="LCD_G2", IO45="LCD_V_SYNC", IO14="LCD_G3", IO52="TP_SDA", IO15="LCD_G4", IO53="TP_SCL", IO16="LCD_G5", IO7="TP_INT", IO17="LCD_G6", IO38="TP_RESET",
+              IO18="LCD_G7", IO20="SD_D0", IO19="LCD_R3", IO21="SD_D1", IO33="LCD_R4; USB-C D-", IO22="SD_D2", IO34="LCD_R5; USB-C D+", IO23="SD_D3", IO35="LCD_R6", IO24="SD_CLK",
+              IO36="LCD_R7; strapping, keep high at reset", IO25="SD_CMD")
+
 for _k, _b in BOARDS.items():
     _b["key"] = _k
-    _b["name"] = "ESP32-%s-SuperMini" % _k
+    _b.setdefault("name", "ESP32-%s-SuperMini" % _k)
+    _b.setdefault("title", _b["chip"] + " SuperMini")

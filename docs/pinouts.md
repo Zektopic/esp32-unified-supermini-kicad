@@ -3,7 +3,7 @@
 Generated from `scripts/boards.py` with `python3 scripts/make_docs.py`.
 
 The board is seen from the top with the USB connector up. Pin 1 is top left. Numbers run down the left row, then up the right row, then through the inner holes and underside pads.
-Positions are in mm: x from the centre line, positive on the 5V side, and y from the USB edge of the board. *Strapping* pins are read by the chip at reset, so do not let your circuit pull them the wrong way at power-up.
+Positions are in mm: x from the centre line, positive to the right, and y from the USB edge of the board. *Strapping* pins are read by the chip at reset, so do not let your circuit pull them the wrong way at power-up.
 
 ## ESP32-C3 SuperMini
 
@@ -201,6 +201,72 @@ Drawn from: NiceMCU ESP32-C5_MINI_V1.0 (sold as ESP32-C5 SuperMini), chip ESP32-
 - 5V sits after the USB diode, so it reads a little under USB voltage and an external supply there cannot push back into the USB port.
 - No battery pads and no charger on this board.
 - Blue LED on IO23 (not on the header), active low.
+
+## ESP32-S31-Zero
+
+Drawn from: Waveshare ESP32-S31-Zero, chip ESP32-S31NRV16 or NRV32.
+
+![ESP32-S31 pinout](../resources/pinout-S31.png)
+
+| Pin | Symbol name | GPIO | Symbol type | Where | x | y | Notes |
+| --: | :-- | --: | :-- | :-- | --: | --: | :-- |
+| 1 | `5V` |  | Passive | Header, left | -7.62 | 1.59 | After the USB diode, regulator input |
+| 2 | `GND` |  | Power input | Header, left | -7.62 | 4.13 | Ground |
+| 3 | `3V3` |  | Power output | Header, left | -7.62 | 6.67 | 3.3 V regulator output |
+| 4 | `IO0` | 0 | Bidirectional | Header, left | -7.62 | 9.21 | Low-power IO; 32 kHz crystal N |
+| 5 | `IO1` | 1 | Bidirectional | Header, left | -7.62 | 11.75 | Low-power IO; 32 kHz crystal P |
+| 6 | `IO2` | 2 | Bidirectional | Header, left | -7.62 | 14.29 | Low-power IO |
+| 7 | `IO3` | 3 | Bidirectional | Header, left | -7.62 | 16.83 | Low-power IO |
+| 8 | `IO4` | 4 | Bidirectional | Header, left | -7.62 | 19.37 | Low-power IO; DAC_CH0 |
+| 9 | `IO5` | 5 | Bidirectional | Header, left | -7.62 | 21.91 | Low-power IO; DAC_CH1 |
+| 10 | `IO6` | 6 | Bidirectional | Header, right | 7.62 | 21.91 | Low-power IO; TOUCH_CH0 |
+| 11 | `IO46` | 46 | Bidirectional | Header, right | 7.62 | 19.37 | ADC1_CH2_N |
+| 12 | `IO47` | 47 | Bidirectional | Header, right | 7.62 | 16.83 | ADC1_CH2_P |
+| 13 | `IO48` | 48 | Bidirectional | Header, right | 7.62 | 14.29 | ADC1_CH3_N |
+| 14 | `IO49` | 49 | Bidirectional | Header, right | 7.62 | 11.75 | ADC1_CH3_P |
+| 15 | `IO50` | 50 | Bidirectional | Header, right | 7.62 | 9.21 | ADC2_CH0_N |
+| 16 | `IO51` | 51 | Bidirectional | Header, right | 7.62 | 6.67 | ADC2_CH0_P |
+| 17 | `IO59/RX` | 59 | Bidirectional | Header, right | 7.62 | 4.13 | UART0 RX; labelled RX |
+| 18 | `IO58/TX` | 58 | Bidirectional | Header, right | 7.62 | 1.59 | UART0 TX; labelled TX; 499 ohm in series |
+| 19 | `USB_DM` |  | Bidirectional | Underside pad | -3.20 | 7.71 | USB 2.0 host D-, pad DM |
+| 20 | `USB_DP` |  | Bidirectional | Underside pad | -3.20 | 10.25 | USB 2.0 host D+, pad DP |
+
+**Numbering:** pin numbers here follow the rest of this library. Waveshare's own circuit diagram and Altium footprint count the other way round: their pin 1 is `TX` and their pin 18 is `5V`.
+
+**Power and special pins:**
+
+- 5V sits after the USB diode (D1), so an outside supply there cannot push back into the USB port. The regulator takes 5.5 V at most.
+- 3V3 comes from an MP1605 step-down converter on the module. Do not feed it from a second regulator.
+- The two `USB_DM` and `USB_DP` pads are the USB 2.0 high-speed host lines. The USB-C socket uses the other USB port of the chip (IO33 and IO34).
+- RGB LED on IO60, BOOT button on IO61. Neither is on the header. IO36, IO37, IO60 and IO61 are the strapping pins, and only IO36 and IO37 reach the 40-pin connector.
+- The chip antenna is in use as shipped. The IPEX-4 connector only works after moving the 0 ohm link R8.
+
+### 40-pin connector J2
+
+This connector is on the top side of the module and is not part of the symbol. It is a G-Switch GT-B0401FSV08-40B1101 with 0.4 mm pitch. Odd pins are on the chip side, even pins on the USB side, and pin 1 is at the end marked with a dot.
+
+| Pin | Signal | Waveshare use | Pin | Signal | Waveshare use |
+| --: | :-- | :-- | --: | :-- | :-- |
+| 1 | `3V3` |  | 2 | `5V` |  |
+| 3 | `GND` |  | 4 | `5V` |  |
+| 5 | `IO40` | LCD_PCLK | 6 | `GND` |  |
+| 7 | `GND` |  | 8 | `IO8` | LCD_B3 |
+| 9 | `IO37` | LCD_RESET; strapping | 10 | `IO9` | LCD_B4 |
+| 11 | `IO39` | LCD_VDD_EN | 12 | `IO10` | LCD_B5 |
+| 13 | `IO42` | LCD_PWM | 14 | `IO11` | LCD_B6 |
+| 15 | `IO43` | LCD_H_EN | 16 | `IO12` | LCD_B7 |
+| 17 | `IO44` | LCD_H_SYNC | 18 | `IO13` | LCD_G2 |
+| 19 | `IO45` | LCD_V_SYNC | 20 | `IO14` | LCD_G3 |
+| 21 | `IO52` | TP_SDA | 22 | `IO15` | LCD_G4 |
+| 23 | `IO53` | TP_SCL | 24 | `IO16` | LCD_G5 |
+| 25 | `IO7` | TP_INT | 26 | `IO17` | LCD_G6 |
+| 27 | `IO38` | TP_RESET | 28 | `IO18` | LCD_G7 |
+| 29 | `IO20` | SD_D0 | 30 | `IO19` | LCD_R3 |
+| 31 | `IO21` | SD_D1 | 32 | `IO33` | LCD_R4; USB-C D- |
+| 33 | `IO22` | SD_D2 | 34 | `IO34` | LCD_R5; USB-C D+ |
+| 35 | `IO23` | SD_D3 | 36 | `IO35` | LCD_R6 |
+| 37 | `IO24` | SD_CLK | 38 | `IO36` | LCD_R7; strapping, keep high at reset |
+| 39 | `IO25` | SD_CMD | 40 | `IO54` |  |
 
 ## Moving a design over from esp32-h2-supermini-kicad
 
